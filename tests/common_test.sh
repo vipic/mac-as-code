@@ -91,15 +91,16 @@ pagination_plan="$(mktemp -t mac-as-code-page-plan.XXXXXX)"
 cat >"$pagination_plan" <<'PLAN'
 ON|defaults|a|
 ON|defaults|b|
-ON|defaults|c|
+OFF|defaults|c|
 ON|defaults|d|
 ON|brew|keep|
 PLAN
 probe plan_set_page_state "$pagination_plan" "defaults|dock" OFF 1 2
 [ "$(awk -F'|' '$2 == "defaults" && $3 == "a" { print $1 }' "$pagination_plan")" = "OFF" ] || fail '第 1 页首个项目未被清空'
-[ "$(awk -F'|' '$2 == "defaults" && $3 == "c" { print $1 }' "$pagination_plan")" = "ON" ] || fail '第 3 个项目被第 1 页的清空影响'
+[ "$(awk -F'|' '$2 == "defaults" && $3 == "d" { print $1 }' "$pagination_plan")" = "ON" ] || fail '第 4 个项目被第 1 页的清空影响'
 probe plan_set_page_state "$pagination_plan" "defaults|dock" ON 3 2
 [ "$(awk -F'|' '$2 == "defaults" && $3 == "c" { print $1 }' "$pagination_plan")" = "ON" ] || fail '第 3 个项目未被第 2 页选中'
+[ "$(awk -F'|' '$2 == "defaults" && $3 == "a" { print $1 }' "$pagination_plan")" = "OFF" ] || fail '第 2 页的选中影响了第 1 页'
 [ "$(awk -F'|' '$2 == "brew" && $3 == "keep" { print $1 }' "$pagination_plan")" = "ON" ] || fail '其他类别的项目被分页操作影响'
 rm -f "$pagination_plan"
 pass '分页全选与清空只影响当前页'
