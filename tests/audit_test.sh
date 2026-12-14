@@ -234,7 +234,7 @@ scenario_end
 scenario_begin "非交互 append 保持 Brewfile 不变"
 brewfile_before="$(mktemp -t mac-as-code-Brewfile-before.XXXXXX)"
 cp "$CONFIG_DIR/Brewfile" "$brewfile_before"
-capture_audit append
+capture_audit append </dev/null
 if ! cmp -s "$brewfile_before" "$CONFIG_DIR/Brewfile"; then
     echo "   非交互 append 修改了 Brewfile"
     SCENARIO_FAILED=1

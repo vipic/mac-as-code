@@ -301,10 +301,7 @@ expect <<'EOF'
 source $env(TEST_UI_HELPERS)
 spawn sh "$env(TEST_REPO)/launch-test.sh"
 see {\x1b\[2J}
-page "选择任务"
-see "重试上次失败项"
-see "备份个人数据"
-see "恢复个人数据"
+page "选择任务" "重试上次失败项" "备份个人数据" "恢复个人数据"
 key "0"
 page "选择任务"
 move_without_clear "\033\[B" "备份个人数据"
@@ -312,16 +309,12 @@ move_without_clear "\033\[A" "配置这台 Mac"
 choose 1 ""
 page "配置这台 Mac"
 choose 1 "根据仓库配置此电脑"
-page "根据仓库配置此电脑"
-see "配置"
-see "软件"
-see "Recipe"
-see "全部"
+page "根据仓库配置此电脑" "配置" "软件" "Recipe" "全部"
 choose 1 "配置"
-see "空格切换 · Enter 执行"
 see {\[x\] 测试设置}
 see {\[x\] 按键输入间隔}
 see {\[ \] 测试 Dock}
+see "空格切换 · Enter 执行"
 key "\033\[B"
 see {› \[x\] 按键输入间隔}
 key "\033\[B"
@@ -331,6 +324,8 @@ see {› \[x\] 测试 Dock}
 key "\r"
 see "b 返回主菜单"
 if {![file exists $env(TEST_EXECUTED)]} { puts stderr "未执行所选范围"; exit 1 }
+# 后续取消场景需独立判断是否又触发了操作。
+file delete "$env(TEST_EXECUTED)"
 key b
 page "选择任务"
 choose 2 "备份个人数据"

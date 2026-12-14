@@ -500,13 +500,11 @@ copy_rime
 backup_textflash
 
 echo "生成快照校验文件..."
-(cd "$SNAPSHOT_DIR" && find . -type f \
-    ! -name 'SHA256SUMS' \
-    ! -name 'restore.sh' \
-    ! -path './metadata/*' \
-    -exec shasum -a 256 {} \;) > "$SNAPSHOT_DIR/SHA256SUMS"
-
 printf '%s' "$SUMMARY" > "$SNAPSHOT_DIR/metadata/summary.tsv"
+if ! sh "$(dirname "$0")/snapshot_checksums.sh" "$SNAPSHOT_DIR"; then
+    echo "快照校验清单生成失败，备份不完整，不能用于恢复。" >&2
+    exit 1
+fi
 
 echo
 echo "==> 备份汇总"

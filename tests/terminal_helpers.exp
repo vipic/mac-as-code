@@ -5,15 +5,22 @@ proc see {pattern} {
     global spawn_id
     # macOS Expect 的 -exact 匹配中文可能崩溃，使用正则匹配。
     expect {
-        -re $pattern {}
+        -re $pattern { return $expect_out(buffer) }
         timeout { puts stderr "交互等待超时：$pattern"; exit 1 }
         eof { puts stderr "交互提前结束：$pattern\n$expect_out(buffer)"; exit 1 }
     }
 }
-proc page {title} {
+proc page {title args} {
     see $title
     # 导航必须位于定位后的灰色页脚，不能混在正文输入提示里。
-    see {\x1b\[[0-9]+;1H\x1b\[90m(b 返回 · )?q 退出}
+    set body [see {\x1b\[[0-9]+;1H\x1b\[90m(b 返回 · )?q 退出}]
+    # Expect 匹配页脚时已消费正文，直接在同一帧内检查各菜单项。
+    foreach label $args {
+        if {[string first $label $body] < 0} {
+            puts stderr "$title 缺少菜单项：$label"
+            exit 1
+        }
+    }
 }
 proc confirmation {prompt action} {
     see "确认操作"

@@ -80,7 +80,7 @@ sh restore.sh
 
 备份范围：SSH、`.gitconfig`（含 Git 用户信息）、`.zshrc`、Ghostty、CleanShot、Keyboard Maestro、Rime、TextFlash。备份与日志含个人信息，不提交到 GitHub。
 
-- 快照目录无效、缺少 `restore.sh`、`SHA256SUMS` 缺失或为空、校验失败时不会执行恢复，菜单会要求重新选择。校验只覆盖清单中记录的数据文件；生成快照时不纳入 `restore.sh`、`metadata/` 和符号链接，也不验证后来额外加入的文件。
+- 快照目录无效、缺少 `restore.sh`、`SHA256SUMS` 缺失或为空、校验失败时不会执行恢复，菜单会要求重新选择。校验只覆盖清单中记录的数据文件。生成时分批计算 SHA-256，核对每个计划路径后才发布清单。无数据、读取失败或清单不完整时备份失败，无法恢复。快照根目录的 `restore.sh`、`metadata/` 和符号链接不纳入校验，也不验证后来额外加入的文件。
 - 恢复普通文件 / 目录前会将已有目标移到 `.before-restore-*`，恢复 plist 前会导出现有偏好留存；TextFlash 通过 CLI 导入，脚本没有先导出其当前数据。恢复没有自动回滚。
 - 缺少某项源数据、没有对应偏好、TextFlash CLI 不支持或导入导出失败，均可能显示为「跳过 / 未备份 / 未恢复」。这些情况通常继续后续项目，所以出现结束汇总或退出码 0 不代表所有数据都已迁移。请看每项原因；复制等命令的未处理错误可能提前中止，来不及打印完整汇总。
 - 备份会尝试临时退出 Keyboard Maestro，退出时尝试重新打开备份前就在运行且当前已退出的应用；如果此前运行过 Keyboard Maestro 且尝试退出过它，还会尝试重启 ControlCenter。恢复会尝试退出 CleanShot、Keyboard Maestro 和有对应待恢复数据的 TextFlash，不关闭 Ghostty，也不会自动重开这些应用。`RESET_KIT_SKIP_QUIT_APPS=1` 可跳过退出 / 重开，仅供测试使用。
