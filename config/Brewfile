@@ -104,4 +104,9 @@ mas "Xcode", id: 497799835
 # 「将本机软件加入配置清单」会把新项写在这里；可按用途移动到上方分组。
 # audit-added:start
 cask "magpie"
+brew "chezmoi"
+brew "deepanshumishraa/tap/leaf"
+cask "orbstack"
+cask "yosei"
+cask "surge"
 # audit-added:end
