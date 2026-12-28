@@ -155,34 +155,51 @@ quit_keyboard_maestro() {
     sleep 2
 }
 
-backup_textflash() {
-    textflash_app_path="${TEXTFLASH_APP_PATH:-/Applications/TextFlash.app}"
-    textflash_bin="$textflash_app_path/Contents/MacOS/TextFlash"
-    rel_dest_root="application-backups/TextFlash"
+# 同时写入新快照的独立恢复脚本。Handy CLI 按单个文件的字节数限制导入。
+check_handy_files() {
+    local name file bytes reason errors=""
+    for name in snippets.json config.json; do
+        file="$1/$name${2:-}"
+        if [ ! -f "$file" ] || ! bytes=$(wc -c <"$file" 2>/dev/null); then
+            reason="缺失或无法读取"
+        elif [ "$bytes" -eq 0 ]; then
+            reason="为空"
+        elif [ "$bytes" -gt 2097152 ]; then
+            reason="超过 CLI 导入上限 2 MiB"
+        else
+            continue
+        fi
+        errors="${errors}${errors:+；}$name $reason"
+    done
+    [ -z "$errors" ] || { echo "$errors"; return 1; }
+}
+
+backup_handy() {
+    handy_bin="${HANDY_APP_PATH:-/Applications/Handy.app}/Contents/MacOS/Handy"
+    rel_dest_root="application-backups/Handy"
     dest_root="$SNAPSHOT_DIR/$rel_dest_root"
 
-    # 只支持新版应用内置 CLI；旧版会忽略参数并启动 GUI，不再兼容。
-    if [ ! -x "$textflash_bin" ] ||
-        ! /usr/bin/strings "$textflash_bin" 2>/dev/null | /usr/bin/grep -q "export snippets" ||
-        ! /usr/bin/strings "$textflash_bin" 2>/dev/null | /usr/bin/grep -q "export config"; then
-        echo "[warn] 跳过，TextFlash 不支持 CLI 导出（需新版应用）：$textflash_bin"
-        record_summary "SKIP" "TextFlash 数据" "应用无 CLI 导出支持"
+    if [ ! -x "$handy_bin" ] || /usr/bin/pgrep -fx "$handy_bin( .*)?" >/dev/null; then
+        echo "[warn] 未备份：请安装 Handy 正式版并退出后重试"
+        record_summary "SKIP" "Handy 文本展开" "未安装或仍在运行"
         return 0
     fi
 
     mkdir -p "$dest_root"
     snippets_tmp="$dest_root/snippets.json.tmp"
     config_tmp="$dest_root/config.json.tmp"
-    if "$textflash_bin" export snippets -o "$snippets_tmp" >/dev/null &&
-        "$textflash_bin" export config -o "$config_tmp" >/dev/null; then
+    local reason="CLI 导出失败"
+    if "$handy_bin" export snippets -o "$snippets_tmp" >/dev/null 2>&1 &&
+        "$handy_bin" export config -o "$config_tmp" >/dev/null 2>&1 &&
+        reason=$(check_handy_files "$dest_root" .tmp); then
         mv "$snippets_tmp" "$dest_root/snippets.json"
         mv "$config_tmp" "$dest_root/config.json"
-        echo "[ok] 已导出 TextFlash 片段与配置：$dest_root"
-        record_summary "DONE" "TextFlash 数据" "${rel_dest_root}（snippets.json + config.json）"
+        echo "[ok] 已导出 Handy 文本展开片段与配置"
+        record_summary "DONE" "Handy 文本展开" "${rel_dest_root}（snippets.json + config.json）"
     else
         rm -f "$snippets_tmp" "$config_tmp"
-        echo "[warn] TextFlash CLI 导出失败，未保留不完整数据"
-        record_summary "SKIP" "TextFlash 数据" "CLI 导出失败"
+        echo "[warn] 未备份 Handy：$reason"
+        record_summary "SKIP" "Handy 文本展开" "$reason"
     fi
 }
 
@@ -236,12 +253,12 @@ trap finish_backup EXIT
 write_restore_script() {
     restore_script="$SNAPSHOT_DIR/restore.sh"
 
-    cat > "$restore_script" <<'RESTORE_SCRIPT'
-#!/bin/bash
-set -eu
+    printf '#!/bin/bash\nset -eu\n\n' > "$restore_script"
+    declare -f check_handy_files >> "$restore_script"
+    cat >> "$restore_script" <<'RESTORE_SCRIPT'
 
 case "${1:-}" in
-    --help) echo "用法：sh restore.sh；会先校验快照并保留现有文件"; exit 0 ;;
+    --help) echo "用法：bash restore.sh；会先校验快照并保留现有文件"; exit 0 ;;
 esac
 if [ "$#" -gt 0 ]; then
     echo "用法：bash restore.sh"
@@ -326,42 +343,46 @@ quit_app() {
     fi
 }
 
-restore_textflash() {
-    textflash_app_path="${TEXTFLASH_APP_PATH:-/Applications/TextFlash.app}"
-    textflash_bin="$textflash_app_path/Contents/MacOS/TextFlash"
-    backup_root="$SNAPSHOT_DIR/application-backups/TextFlash"
-
-    if [ ! -f "$backup_root/snippets.json" ] || [ ! -f "$backup_root/config.json" ]; then
-        echo "[warn] 跳过，快照中 TextFlash JSON 备份不完整"
-        record_summary "SKIP" "TextFlash 数据" "缺少 snippets.json 或 config.json"
+restore_handy() {
+    handy_bin="${HANDY_APP_PATH:-/Applications/Handy.app}/Contents/MacOS/Handy"
+    backup_root="$SNAPSHOT_DIR/application-backups/Handy"
+    local reason
+    if ! reason=$(check_handy_files "$backup_root"); then
+        record_summary "SKIP" "Handy 文本展开" "快照：${reason}，未导入"
         return 0
     fi
-
-    if [ ! -x "$textflash_bin" ] ||
-        ! /usr/bin/strings "$textflash_bin" 2>/dev/null | /usr/bin/grep -q "import snippets" ||
-        ! /usr/bin/strings "$textflash_bin" 2>/dev/null | /usr/bin/grep -q "import config"; then
-        echo "[warn] 跳过，TextFlash 不支持 CLI 导入（需新版应用）：$textflash_bin"
-        record_summary "SKIP" "TextFlash 数据" "应用无 CLI 支持"
+    if [ ! -x "$handy_bin" ] || /usr/bin/pgrep -fx "$handy_bin( .*)?" >/dev/null; then
+        record_summary "SKIP" "Handy 文本展开" "请安装正式版并退出后重试"
         return 0
     fi
-
-    quit_app "TextFlash"
-    sleep 1
-
-    if "$textflash_bin" import snippets "$backup_root/snippets.json" >/dev/null &&
-        "$textflash_bin" import config "$backup_root/config.json" >/dev/null; then
-        echo "[ok] 已恢复 TextFlash 片段与配置（CLI 导入）"
-        record_summary "DONE" "TextFlash 数据" "片段与配置（CLI 导入）"
+    # 导入会替换现有片段。先在快照外保留副本，两份均导出成功后才可写入。
+    if ! previous=$(mktemp -d "$HOME/.handy-before-restore-XXXXXX") ||
+        ! "$handy_bin" export snippets -o "$previous/snippets.json" >/dev/null 2>&1 ||
+        ! "$handy_bin" export config -o "$previous/config.json" >/dev/null 2>&1; then
+        record_summary "SKIP" "Handy 文本展开" "无法备份现有数据，未导入"
+        return 0
+    fi
+    echo "[info] Handy 恢复前副本：~/${previous##*/}"
+    if ! reason=$(check_handy_files "$previous"); then
+        record_summary "SKIP" "Handy 文本展开" "恢复前副本：${reason}，未导入"
+        return 0
+    fi
+    if ! "$handy_bin" import snippets "$backup_root/snippets.json" >/dev/null 2>&1; then
+        record_summary "SKIP" "Handy 文本展开" "片段导入失败，未导入配置；保留恢复前副本"
+    elif ! diagnostics=$("$handy_bin" import config "$backup_root/config.json" 2>&1 >/dev/null); then
+        record_summary "SKIP" "Handy 文本展开" "已替换片段，但配置导入失败；保留恢复前副本"
+    elif [ -n "$diagnostics" ]; then
+        # CLI 可能成功退出但跳过部分偏好；不要把诊断正文写入日志。
+        record_summary "SKIP" "Handy 文本展开" "已替换片段，配置导入有警告；请核对偏好和登录项"
     else
-        echo "[warn] TextFlash CLI 导入失败"
-        record_summary "SKIP" "TextFlash 数据" "CLI 导入失败"
+        record_summary "DONE" "Handy 文本展开" "已恢复片段与配置"
     fi
 }
 
 if [ "${MAC_AS_CODE_RESTORE_CONFIRMED:-0}" != 1 ]; then
-    [ -t 0 ] || { echo "请在交互终端运行 sh restore.sh。" >&2; exit 1; }
+    [ -t 0 ] || { echo "请在交互终端运行 bash restore.sh。" >&2; exit 1; }
     printf '\033[2J\033[H\033[1;36mmac-as-code · 快照恢复\033[0m\n\033[90mmacOS 配置、备份与恢复\033[0m\n\n'
-    echo "将从 $SNAPSHOT_DIR 恢复个人数据，保留现有文件为 .before-restore-*，并退出相关应用。"
+    echo "将从 $SNAPSHOT_DIR 恢复个人数据，保留现有文件为 .before-restore-*，并退出相关应用。请先退出 Handy，导入会替换全部片段和配置。"
     restore_tty="$(stty -g)"
     trap 'stty "$restore_tty" 2>/dev/null || true; printf "\033[0m\033[?25h"' EXIT
     trap 'exit 130' INT
@@ -428,7 +449,7 @@ import_defaults "Keyboard Maestro Engine 偏好" "preferences/com.stairways.keyb
 
 restore_path "Rime 配置" "library/Rime" "$HOME/Library/Rime"
 
-restore_textflash
+restore_handy
 
 echo
 echo "==> 恢复汇总"
@@ -497,7 +518,7 @@ export_defaults "Keyboard Maestro Editor 偏好" "com.stairways.keyboardmaestro.
 export_defaults "Keyboard Maestro Engine 偏好" "com.stairways.keyboardmaestro.engine" "preferences/com.stairways.keyboardmaestro.engine.plist"
 
 copy_rime
-backup_textflash
+backup_handy
 
 echo "生成快照校验文件..."
 printf '%s' "$SUMMARY" > "$SNAPSHOT_DIR/metadata/summary.tsv"

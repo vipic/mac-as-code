@@ -66,7 +66,7 @@ q 退出
 | CleanShot 偏好 | CleanShot |
 | Keyboard Maestro 应用数据目录 | Keyboard Maestro |
 | Rime 目录 | Squirrel |
-| TextFlash 备份目录 | TextFlash |
+| Handy 文本展开片段 | Handy 正式版 |
 | `.zshrc` | Oh My Zsh |
 
 安装前会展示最终清单并单独确认；此路径会选中匹配到的「需确认」软件。安装成功后还需确认是否恢复数据；取消恢复不会卸载刚安装的软件。它不会自动安装整份 Brewfile，也不为任意应用推断依赖。
@@ -75,18 +75,20 @@ q 退出
 
 ```sh
 cd /外置盘路径/快照目录
-sh restore.sh
+bash restore.sh
 ```
 
-备份范围：SSH、`.gitconfig`（含 Git 用户信息）、`.zshrc`、Ghostty、CleanShot、Keyboard Maestro、Rime、TextFlash。备份与日志含个人信息，不提交到 GitHub。
+备份范围：SSH、`.gitconfig`（含 Git 用户信息）、`.zshrc`、Ghostty、CleanShot、Keyboard Maestro、Rime、Handy 文本展开片段与配置。备份与日志含个人信息，不提交到 GitHub。
 
 - 快照目录无效、缺少 `restore.sh`、`SHA256SUMS` 缺失或为空、校验失败时不会执行恢复，菜单会要求重新选择。校验只覆盖清单中记录的数据文件。生成时分批计算 SHA-256，核对每个计划路径后才发布清单。无数据、读取失败或清单不完整时备份失败，无法恢复。快照根目录的 `restore.sh`、`metadata/` 和符号链接不纳入校验，也不验证后来额外加入的文件。
-- 恢复普通文件 / 目录前会将已有目标移到 `.before-restore-*`，恢复 plist 前会导出现有偏好留存；TextFlash 通过 CLI 导入，脚本没有先导出其当前数据。恢复没有自动回滚。
-- 缺少某项源数据、没有对应偏好、TextFlash CLI 不支持或导入导出失败，均可能显示为「跳过 / 未备份 / 未恢复」。这些情况通常继续后续项目，所以出现结束汇总或退出码 0 不代表所有数据都已迁移。请看每项原因；复制等命令的未处理错误可能提前中止，来不及打印完整汇总。
-- 备份会尝试临时退出 Keyboard Maestro，退出时尝试重新打开备份前就在运行且当前已退出的应用；如果此前运行过 Keyboard Maestro 且尝试退出过它，还会尝试重启 ControlCenter。恢复会尝试退出 CleanShot、Keyboard Maestro 和有对应待恢复数据的 TextFlash，不关闭 Ghostty，也不会自动重开这些应用。`RESET_KIT_SKIP_QUIT_APPS=1` 可跳过退出 / 重开，仅供测试使用。
+- 恢复普通文件 / 目录前会将已有目标移到 `.before-restore-*`，恢复 plist 前会导出现有偏好留存；Handy 先将现有片段与配置导出到 `~/.handy-before-restore-*`，两份成功后才开始替换。恢复没有自动回滚。
+- 缺少某项源数据、没有对应偏好、Handy 未退出、CLI 不支持或导入导出失败，均可能显示为「跳过 / 未备份 / 未恢复」。这些情况通常继续后续项目，所以出现结束汇总或退出码 0 不代表所有数据都已迁移。请看每项原因；复制等命令的未处理错误可能提前中止，来不及打印完整汇总。
+- 备份会尝试临时退出 Keyboard Maestro，退出时尝试重新打开备份前就在运行且当前已退出的应用；如果此前运行过 Keyboard Maestro 且尝试退出过它，还会尝试重启 ControlCenter。恢复会尝试退出 CleanShot 和 Keyboard Maestro，不关闭 Ghostty，也不会自动重开这些应用。`RESET_KIT_SKIP_QUIT_APPS=1` 可跳过退出 / 重开，仅供测试使用。
 - Ghostty 固定备份 `~/.config/ghostty/`，排除 `*.bak` 和 `.DS_Store`，不读取自定义 `XDG_CONFIG_HOME`，也不解析并追踪目录外的 `config-file` 引用。不再备份 macOS 专用目录；当前生成的恢复脚本仍兼容快照内的旧版专用目录。字体由 Brewfile 安装。
 - CleanShot / Keyboard Maestro 偏好以 plist 迁移。Keyboard Maestro 只迁移主宏文件、偏好及引用的状态栏图标，不迁移历史、缓存、变量或剪贴板。
-- TextFlash 使用应用 CLI 导入导出片段与配置；不支持 CLI 的旧版本会明确列为未备份或未恢复。
+- 备份和恢复前请退出 Handy 正式版。`application-backups/Handy/` 保存 CLI 的 `snippets.json` 和 `config.json`，不含剪贴板历史或收藏，不是界面「数据迁移」整包。恢复会替换全部片段；配置导入失败时请根据汇总检查恢复前副本。
+- Handy CLI 导入要求每个 JSON 非空且不超过 2 MiB（2,097,152 字节，含上限）。普通备份中任一文件不合格，两份都不保存。新快照的恢复脚本先检查快照，再检查恢复前副本；任一文件不合格就跳过 Handy，不替换片段或配置，已导出的保护副本仍保留。请按汇总中的文件名核对来源，先另存原始数据，再在 Handy 中整理超限内容并重新备份；不要截断 JSON 或改写历史快照。
+- 旧 TextFlash 快照仍由原有 `restore.sh` 处理，不会自动写入 Handy。不要修改旧快照或校验清单；需要迁移时先备份当前数据，单独核对旧格式兼容性。
 - Brave 插件本地配置（`Local Extension Settings`、`chrome-extension_*` IndexedDB）不在备份范围，恢复时也不再处理 Brave；书签和扩展列表可依赖 Brave Sync，插件本地设置需在新机重新配置。
 - SSH 备份排除 `agent/` 和 `.DS_Store`；Rime 排除 `build/`、`plum/` 及运行时日志 / 锁文件。恢复阶段还会调整现有 `~/.ssh` 及匹配密钥文件的权限，即使快照缺少 SSH 数据。
 
@@ -135,14 +137,13 @@ Recipes 放在 `config/recipes/`：每个 `<id>.sh` 是一个 recipe，文件头
 
 ```text
 # 每行一个 GitHub 仓库（owner/repo）；仓库名用于推导 App 名称
-vipic/pastry
-vipic/textflash|TextFlash
+vipic/handy
 stablyai/orca
 ```
 
 清单允许空行和以 `#` 开头的整行注释，可以按软件用途分组说明。
 
-应用 id、显示名称和安装路径会从仓库名自动生成，仓库名首字母会自动大写。例如 `stablyai/orca` 会生成 `orca`，显示为 `Orca`，并安装到 `/Applications/Orca.app`。推导结果与实际 App 名不一致时（如 `vipic/textflash` 的应用是 `TextFlash.app`），在仓库后用 `|` 显式指定 App 名称。
+应用 id、显示名称和安装路径会从仓库名自动生成，仓库名首字母会自动大写。例如 `stablyai/orca` 会生成 `orca`，显示为 `Orca`，并安装到 `/Applications/Orca.app`。推导结果与实际 App 名不一致时（例如需要保留名称中的大写字母），在仓库后用 `|` 显式指定 App 名称。
 
 `mac.sh` 会自动读取清单，并把未安装应用加入同一个差异选择列表。`scripts/github_release_apps.sh` 负责读取清单，`scripts/install_github_release_app.sh` 负责单个应用的实际安装，两者都不依赖 `jq`。安装器使用 macOS 自带的 `plutil` 解析 GitHub API 返回值，并执行以下流程：
 
@@ -159,5 +160,4 @@ stablyai/orca
 
 ## 关联项目
 
-- [Pastry](https://github.com/vipic/pastry)：macOS 剪贴板历史管理工具，可通过本仓的 GitHub Releases 应用清单安装。
-- [TextFlash](https://github.com/vipic/textflash)：macOS 菜单栏文本展开工具；除安装外，本仓还支持备份和恢复其片段与配置。
+- [Handy](https://github.com/vipic/Handy)：通过 GitHub Releases 应用清单安装；本仓仅备份和恢复其文本展开片段与配置。

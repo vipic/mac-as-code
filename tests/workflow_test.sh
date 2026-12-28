@@ -155,9 +155,69 @@ pass '部分应用保留无关项目的变化基线'
 
 # 从模板提取独立恢复脚本，只验证拒绝路径，绝不触及真实应用。
 mkdir "$SANDBOX/snapshot"
-awk '/^RESTORE_SCRIPT$/ {inside=0} inside {print} /cat >.*RESTORE_SCRIPT/ {inside=1}' "$ROOT_DIR/scripts/backup.sh" >"$SANDBOX/snapshot/restore.sh"
+awk '/^check_handy_files\(\)|^backup_handy\(\)/ {copy=1} copy {print} /^}/ {copy=0}' "$ROOT_DIR/scripts/backup.sh" >"$SANDBOX/handy.sh"
+awk '/^write_restore_script\(\)/ {copy=1} copy {print} /^RESTORE_SCRIPT$/ {end=1} end && /^}/ {exit}' "$ROOT_DIR/scripts/backup.sh" >"$SANDBOX/generator.sh"
+SNAPSHOT_DIR="$SANDBOX/snapshot" bash -eu -c 'source "$1"; source "$2"; write_restore_script' _ "$SANDBOX/handy.sh" "$SANDBOX/generator.sh"
 [ -s "$SANDBOX/snapshot/restore.sh" ] || fail '恢复模板未提取'
 bash -n "$SANDBOX/snapshot/restore.sh"
+# 只提取快照的文本展开函数，以隔离的 CLI 桩验证替换前保护和局部失败。
+awk '/^check_handy_files *\(\)|^restore_handy\(\)/ {copy=1} copy {print} /^}/ {copy=0}' "$SANDBOX/snapshot/restore.sh" >"$SANDBOX/restore-handy.sh"
+mkdir -p "$SANDBOX/Handy.app/Contents/MacOS"
+cat >"$SANDBOX/Handy.app/Contents/MacOS/Handy" <<'EOF'
+#!/bin/sh
+echo "$1 $2" >>"$HOME/calls"
+[ "$1 $2" != "${FAIL_AT:-}" ] || exit 1
+if [ "$1 $2" = "import config" ] && [ "${WARN:-}" = 1 ]; then echo warning >&2; fi
+if [ "$1" != export ]; then test -s "$3"; exit $?; fi
+if [ "$2" = "${SIZED:-}" ]; then
+    printf '%*s' "$SIZE" '' >"$4"
+else
+    printf '{}\n' >"$4"
+fi
+EOF
+chmod +x "$SANDBOX/Handy.app/Contents/MacOS/Handy"
+HANDY_APP_PATH="$SANDBOX/Handy.app" SNAPSHOT_DIR="$SANDBOX/handy-snapshot" bash -eu -c '
+    source "$1"
+    record_summary() { result="$1:$3"; }
+    root="$SNAPSHOT_DIR/application-backups/Handy"
+    for kind in snippets config; do
+        SIZED=$kind SIZE=0 backup_handy
+        [[ $result = SKIP:*"$kind.json 为空"* ]]
+        SIZED=$kind SIZE=2097153 backup_handy
+        [[ $result = SKIP:*"$kind.json 超过"*"2 MiB"* ]]
+        [[ ! -e $root/snippets.json && ! -e $root/config.json ]]
+    done
+    backup_handy
+    [[ $result = DONE:* ]]
+    unset -f check_handy_files
+    source "$2"
+    for kind in snippets config; do
+        : >"$HOME/calls"
+        printf "%*s" 2097153 "" >"$root/$kind.json"
+        restore_handy
+        [[ $result = SKIP:快照*"$kind.json 超过"* && ! -s $HOME/calls ]]
+        printf "{}" >"$root/$kind.json"
+        SIZED=$kind SIZE=2097153 restore_handy
+        [[ $result = SKIP:恢复前副本*"$kind.json 超过"* && -s $previous/$kind.json ]]
+        ! grep -q "^import" "$HOME/calls" || exit 1
+    done
+    export FAIL_AT="export config"
+    restore_handy
+    [[ $result = SKIP:* ]]
+    ! grep -q "^import" "$HOME/calls" || exit 1
+    export FAIL_AT="import config"
+    restore_handy
+    [[ $result = SKIP:已替换片段* ]]
+    unset FAIL_AT
+    SIZED=snippets SIZE=2097152 backup_handy
+    [[ $result = DONE:* ]]
+    SIZED=config SIZE=2097152 restore_handy
+    [[ $result = DONE:* ]]
+    WARN=1 restore_handy
+    [[ $result = SKIP:*警告* ]]
+    restore_handy
+    [[ $result = DONE:* ]]
+' _ "$SANDBOX/handy.sh" "$SANDBOX/restore-handy.sh" || fail 'Handy 备份与恢复保护失效'
 if bash "$SANDBOX/snapshot/restore.sh" </dev/null >"$SANDBOX/out" 2>&1; then fail '独立恢复隐式执行'; fi
 if MAC_AS_CODE_RESTORE_CONFIRMED=1 bash "$SANDBOX/snapshot/restore.sh" >"$SANDBOX/out" 2>&1; then fail '独立恢复接受无校验快照'; fi
 printf 'invalid\n' >"$SANDBOX/snapshot/SHA256SUMS"

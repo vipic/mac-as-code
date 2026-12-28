@@ -231,7 +231,7 @@ backup() {
                 backup_root="$answer" ;;
         esac
         confirm "开始备份？" "将在 $backup_root 新建带时间的快照。
-范围：SSH、Git、Zsh、Ghostty、CleanShot、Keyboard Maestro、Rime、TextFlash。
+范围：SSH、Git、Zsh、Ghostty、CleanShot、Keyboard Maestro、Rime、Handy 文本展开。请先退出 Handy 正式版。
 会临时退出 Keyboard Maestro，结束后尝试恢复原先运行状态。" || continue
         ui_execution "备份个人数据"
         MAC_AS_CODE_BACKUP_CONFIRMED=1 bash "$SCRIPTS_DIR/backup.sh" "$backup_root"
@@ -276,7 +276,7 @@ restore_apps() {
     [ ! -f "$TARGET_PATH/preferences/pl.maketheweb.cleanshotx.plist" ] || echo cleanshot >>"$WORK_DIR/needed"
     [ ! -d "$TARGET_PATH/application-support/Keyboard Maestro" ] || echo keyboard-maestro >>"$WORK_DIR/needed"
     [ ! -d "$TARGET_PATH/library/Rime" ] || echo squirrel-app >>"$WORK_DIR/needed"
-    [ ! -d "$TARGET_PATH/application-backups/TextFlash" ] || echo textflash >>"$WORK_DIR/needed"
+    [ ! -s "$TARGET_PATH/application-backups/Handy/snippets.json" ] || echo handy >>"$WORK_DIR/needed"
     [ ! -f "$TARGET_PATH/home/.zshrc" ] || echo oh-my-zsh >>"$WORK_DIR/needed"
     awk 'FILENAME == ARGV[1] { needed[$0] = 1; next }
         { split($0,p,"|"); if (needed[p[3]]) { sub(/^[^|]+/,"ON"); print } }
@@ -326,8 +326,14 @@ restore() {
                     ;;
                 *) echo "无效选择。"; continue ;;
             esac
+            handy_notice=""
+            if [ -d "$TARGET_PATH/application-backups/Handy" ]; then
+                handy_notice="请先退出 Handy；会先导出副本，再替换全部文本展开片段和配置。"
+            elif [ -d "$TARGET_PATH/application-backups/TextFlash" ]; then
+                handy_notice="旧快照自带的恢复脚本不会迁移到 Handy，请单独核对旧片段。"
+            fi
             confirm "确认恢复上述个人数据？" "$snapshot_preview
-将保留被覆盖的文件 / 偏好副本；TextFlash 使用 CLI 导入。恢复会退出相关应用。" || continue
+将保留被覆盖的文件 / 偏好副本。恢复会退出相关应用。$handy_notice" || continue
             ui_execution "恢复个人数据"
             MAC_AS_CODE_RESTORE_CONFIRMED=1 bash "$TARGET_PATH/restore.sh"
             result=$?
